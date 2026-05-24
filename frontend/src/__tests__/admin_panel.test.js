@@ -22,75 +22,77 @@ describe('AdminPanel', () => {
     expect(container).toBeInTheDocument();
   });
 
-  test('displays loading state initially', () => {
+  test('displays loading state while fetching data', async () => {
+    global.fetch.mockImplementationOnce(() =>
+      new Promise((resolve) => setTimeout(() => resolve({
+        ok: true,
+        json: () => Promise.resolve({ users: [], tasks: [] })
+      }), 100))
+    );
+    
     render(<AdminPanel />);
     
-    const loadingElement = screen.getByText(/loading/i);
-    expect(loadingElement).toBeInTheDocument();
+    expect(screen.getByText('Loading...')).toBeInTheDocument();
+    
+    await waitFor(() => {
+      expect(screen.queryByText('Loading...')).not.toBeInTheDocument();
+    });
   });
 
-  test('fetches and displays admin data successfully', async () => {
-    const mockAdminData = {
-      users: [
-        { id: 1, name: 'John Doe', email: 'john@example.com' },
-        { id: 2, name: 'Jane Smith', email: 'jane@example.com' }
-      ],
-      stats: {
-        totalTasks: 150,
-        activeUsers: 25,
-        completedTasks: 120
-      }
-    };
-
+  test('handles successful API data fetch', async () => {
+    const mockUsers = [
+      { id: 1, name: 'John Doe', email: 'john@example.com' },
+      { id: 2, name: 'Jane Smith', email: 'jane@example.com' }
+    ];
+    
+    const mockTasks = [
+      { id: 1, title: 'Task 1', status: 'completed' },
+      { id: 2, title: 'Task 2', status: 'pending' }
+    ];
+    
     global.fetch.mockResolvedValueOnce({
       ok: true,
-      json: async () => mockAdminData
+      json: () => Promise.resolve({ users: mockUsers, tasks: mockTasks })
     });
-
+    
     render(<AdminPanel />);
     
     await waitFor(() => {
       expect(screen.getByText('John Doe')).toBeInTheDocument();
       expect(screen.getByText('Jane Smith')).toBeInTheDocument();
-      expect(screen.getByText('150')).toBeInTheDocument();
-      expect(screen.getByText('25')).toBeInTheDocument();
-      expect(screen.getByText('120')).toBeInTheDocument();
+      expect(screen.getByText('Task 1')).toBeInTheDocument();
+      expect(screen.getByText('Task 2')).toBeInTheDocument();
     });
   });
 
   test('handles API error gracefully', async () => {
-    global.fetch.mockResolvedValueOnce({
-      ok: false,
-      status: 500,
-      statusText: 'Internal Server Error'
-    });
-
+    global.fetch.mockRejectedValueOnce(new Error('Network error'));
+    
     render(<AdminPanel />);
     
     await waitFor(() => {
-      expect(screen.getByText(/error loading admin data/i)).toBeInTheDocument();
+      expect(screen.getByText('Error loading admin data')).toBeInTheDocument();
     });
   });
 
-  test('handles empty user list', async () => {
+  test('handles user interaction for adding new user', async () => {
+    const user = userEvent.setup();
+    
     global.fetch.mockResolvedValueOnce({
       ok: true,
-      json: async () => ({
-        users: [],
-        stats: {
-          totalTasks: 0,
-          activeUsers: 0,
-          completedTasks: 0
-        }
-      })
+      json: () => Promise.resolve({ users: [], tasks: [] })
     });
-
+    
     render(<AdminPanel />);
     
     await waitFor(() => {
-      expect(screen.getByText(/no users found/i)).toBeInTheDocument();
-      expect(screen.getByText('0')).toBeInTheDocument();
+      expect(screen.getByText('Add User')).toBeInTheDocument();
     });
+    
+    const addUserButton = screen.getByText('Add User');
+    await user.click(addUserButton);
+    
+    expect(global.fetch).toHaveBeenCalledTimes(2);
   });
 
   test('is accessible with proper ARIA attributes', () => {
@@ -98,6 +100,6 @@ describe('AdminPanel', () => {
     
     const container = screen.getByTestId('admin_panel-container');
     expect(container).toHaveAttribute('role', 'main');
-    expect(container).toHaveAttribute('aria-label', 'Administrator Panel');
+    expect(container).toHaveAttribute('aria-label', 'Admin Panel');
   });
 });

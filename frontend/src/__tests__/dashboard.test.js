@@ -15,103 +15,102 @@ describe('Dashboard Component', () => {
     jest.clearAllMocks();
   });
 
-  test('renders dashboard container with correct test id', () => {
+  test('renders dashboard container with correct testid', () => {
     render(<Dashboard />);
     
-    const dashboardContainer = screen.getByTestId('dashboard-container');
-    expect(dashboardContainer).toBeInTheDocument();
+    const container = screen.getByTestId('dashboard-container');
+    expect(container).toBeInTheDocument();
   });
 
-  test('displays loading state initially', () => {
+  test('displays loading state while fetching data', () => {
+    global.fetch.mockImplementation(() => 
+      new Promise(() => {})
+    );
+    
     render(<Dashboard />);
     
-    const loadingElement = screen.getByText(/loading/i);
-    expect(loadingElement).toBeInTheDocument();
+    expect(screen.getByText('Loading...')).toBeInTheDocument();
   });
 
-  test('fetches and displays dashboard data successfully', async () => {
-    const mockData = {
-      tasks: [
-        { id: 1, title: 'Task 1', status: 'completed' },
-        { id: 2, title: 'Task 2', status: 'pending' }
-      ],
-      analytics: {
-        totalTasks: 2,
-        completedTasks: 1
-      }
+  test('renders dashboard content after successful data fetch', async () => {
+    const mockTasks = [
+      { id: 1, title: 'Task 1', status: 'completed' },
+      { id: 2, title: 'Task 2', status: 'pending' }
+    ];
+    
+    const mockAnalytics = {
+      totalTasks: 10,
+      completedTasks: 7,
+      pendingTasks: 3
     };
-
+    
     global.fetch.mockResolvedValueOnce({
-      ok: true,
-      json: async () => mockData
+      json: () => Promise.resolve(mockTasks),
+      ok: true
     });
-
+    
+    global.fetch.mockResolvedValueOnce({
+      json: () => Promise.resolve(mockAnalytics),
+      ok: true
+    });
+    
     render(<Dashboard />);
     
     await waitFor(() => {
       expect(screen.getByText('Task 1')).toBeInTheDocument();
       expect(screen.getByText('Task 2')).toBeInTheDocument();
-      expect(screen.getByText('Total Tasks: 2')).toBeInTheDocument();
+      expect(screen.getByText('Total Tasks: 10')).toBeInTheDocument();
+      expect(screen.getByText('Completed: 7')).toBeInTheDocument();
+      expect(screen.getByText('Pending: 3')).toBeInTheDocument();
     });
   });
 
   test('handles API error gracefully', async () => {
-    global.fetch.mockResolvedValueOnce({
-      ok: false,
-      status: 500,
-      statusText: 'Internal Server Error'
-    });
-
+    global.fetch.mockRejectedValueOnce(new Error('Network error'));
+    
     render(<Dashboard />);
     
     await waitFor(() => {
-      expect(screen.getByText(/error loading dashboard data/i)).toBeInTheDocument();
+      expect(screen.getByText('Error loading dashboard data')).toBeInTheDocument();
     });
   });
 
-  test('handles user interaction to refresh dashboard', async () => {
+  test('handles user interaction for task creation', async () => {
     const user = userEvent.setup();
-    const mockData = {
-      tasks: [{ id: 1, title: 'Test Task', status: 'pending' }],
-      analytics: { totalTasks: 1, completedTasks: 0 }
-    };
-
+    const mockTasks = [{ id: 1, title: 'Existing Task', status: 'pending' }];
+    
     global.fetch.mockResolvedValueOnce({
-      ok: true,
-      json: async () => mockData
+      json: () => Promise.resolve(mockTasks),
+      ok: true
     });
-
+    
+    global.fetch.mockResolvedValueOnce({
+      json: () => Promise.resolve({ id: 2, title: 'New Task', status: 'pending' }),
+      ok: true
+    });
+    
     render(<Dashboard />);
     
-    // Wait for initial load
     await waitFor(() => {
-      expect(screen.getByText('Test Task')).toBeInTheDocument();
+      expect(screen.getByText('Existing Task')).toBeInTheDocument();
     });
-
-    // Reset mock for refresh call
-    global.fetch.mockResolvedValueOnce({
-      ok: true,
-      json: async () => ({
-        tasks: [{ id: 2, title: 'Refreshed Task', status: 'completed' }],
-        analytics: { totalTasks: 1, completedTasks: 1 }
-      })
-    });
-
-    // Simulate refresh action
-    const refreshButton = screen.getByRole('button', { name: /refresh/i });
-    await user.click(refreshButton);
+    
+    const newTaskInput = screen.getByPlaceholderText('Enter new task');
+    const submitButton = screen.getByRole('button', { name: 'Add Task' });
+    
+    await user.type(newTaskInput, 'New Task');
+    await user.click(submitButton);
     
     await waitFor(() => {
-      expect(screen.getByText('Refreshed Task')).toBeInTheDocument();
-      expect(screen.getByText('Completed Tasks: 1')).toBeInTheDocument();
+      expect(screen.getByText('New Task')).toBeInTheDocument();
     });
   });
 
   test('has proper accessibility attributes', () => {
     render(<Dashboard />);
     
-    const dashboardContainer = screen.getByTestId('dashboard-container');
-    expect(dashboardContainer).toHaveAttribute('role', 'main');
-    expect(dashboardContainer).toHaveAttribute('aria-label', 'Dashboard');
+    const container = screen.getByTestId('dashboard-container');
+    expect(container).toHaveAttribute('role', 'main');
+    expect(container).toHaveAttribute('aria-label', 'Dashboard');
   });
 });
